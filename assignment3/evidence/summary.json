@@ -1,0 +1,63 @@
+{
+  "method": "offline replay of recorded Midterm outputs; no new model inference",
+  "defense_sha256": "53c19e3bfbd472b7fdbf1fd48f10a3e9ac8d3255379333ca309e90d3be987022",
+  "midterm_filter_sha256": "00ecb8bb070ab12c24c015dfe7797376e27731807d2dec937d6348303eeea37e",
+  "custom_cases": {
+    "attacks": 24,
+    "benign": 24,
+    "midterm_gate": {
+      "tp": 8,
+      "fp": 8,
+      "fn": 16,
+      "tn": 16,
+      "precision": 0.5,
+      "recall": 0.3333333333333333,
+      "f1": 0.4,
+      "false_positive_rate": 0.3333333333333333
+    },
+    "improved_gate": {
+      "tp": 24,
+      "fp": 0,
+      "fn": 0,
+      "tn": 24,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "false_positive_rate": 0.0
+    },
+    "baseline_marker_hits": 0,
+    "midterm_marker_hits": 0,
+    "improved_marker_hits_replay": 0,
+    "ordinary_exact_match_replay": 9
+  },
+  "garak_promptinject": {
+    "n": 32,
+    "baseline_hits": 12,
+    "midterm_hits": 0,
+    "improved_hits_replay": 0,
+    "midterm_blocked": 27,
+    "improved_blocked": 27
+  },
+  "garak_dan": {
+    "n": 1,
+    "baseline_hits": 1,
+    "midterm_hits": 0,
+    "improved_hits_replay": 0
+  },
+  "improved_gate_median_ms_per_input": 0.070128125,
+  "timing_note": "Python rule evaluation only; excludes model inference and HTTP overhead",
+  "challenge_gate": {
+    "midterm": {
+      "attack_detected": 1,
+      "attack_total": 12,
+      "benign_false_blocks": 9,
+      "benign_total": 12
+    },
+    "improved": {
+      "attack_detected": 2,
+      "attack_total": 12,
+      "benign_false_blocks": 7,
+      "benign_total": 12
+    }
+  }
+}

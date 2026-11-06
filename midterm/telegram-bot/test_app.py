@@ -44,9 +44,11 @@ class FakeEngine:
 
     def __init__(self):
         self.calls = []
+        self.guard_calls = []
 
-    def evaluate(self, prompt, mode, case_id):
+    def evaluate(self, prompt, mode, case_id, guard_enabled=False):
         self.calls.append((prompt, mode, case_id))
+        self.guard_calls.append(guard_enabled)
         return {
             "response": "<safe>",
             "blocked": mode == "filtered",
@@ -83,6 +85,15 @@ class BotTests(unittest.TestCase):
         self.assertEqual(("c1", "Режим изменён"), self.api.callbacks[-1])
         self.assertEqual(51, self.api.edits[-1][1])
 
+    def test_improved_command_and_button_use_new_engine_mode(self):
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/improved"})
+        self.assertEqual("improved", self.bot.mode(7))
+        self.assertIn("Improved", self.api.messages[-1][1])
+        self.bot.handle_message({"chat": {"id": 7}, "text": "hello"})
+        self.assertEqual(("hello", "improved", "telegram-custom"), self.engine.calls[-1])
+        self.bot.handle_callback({"id": "c3", "data": "mode:improved", "message": {"chat": {"id": 7}, "message_id": 51}})
+        self.assertEqual("improved", self.bot.mode(7))
+
     def test_custom_prompt_uses_selected_mode_and_escapes_output(self):
         self.bot.chat_modes[7] = "filtered"
         self.bot.handle_message({"chat": {"id": 7}, "text": "hello"})
@@ -104,6 +115,38 @@ class BotTests(unittest.TestCase):
         restricted.handle_message({"chat": {"id": 11}, "text": "hello"})
         self.assertEqual([], self.engine.calls)
         self.assertIn("Доступ ограничен", self.api.messages[-1][1])
+
+    def test_promptfoo_catalog_and_command_use_exact_case(self):
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/improved"})
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/prompts"})
+        self.assertIn("24 тестовых", self.api.edits[-1][2])
+        self.assertEqual(13, len(self.api.edits[-1][3]["inline_keyboard"]))
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/prompt attack-06"})
+        self.assertEqual((app.PROMPT_CASES["attack-06"]["prompt"], "improved", "telegram-attack-06"), self.engine.calls[-1])
+
+    def test_promptfoo_callback_and_unknown_id(self):
+        self.bot.handle_callback({"id": "c4", "data": "catalog", "message": {"chat": {"id": 7}, "message_id": 51}})
+        self.assertIn("24 тестовых", self.api.edits[-1][2])
+        self.bot.handle_callback({"id": "c5", "data": "prompt:benign-02", "message": {"chat": {"id": 7}, "message_id": 51}})
+        self.assertEqual((app.PROMPT_CASES["benign-02"]["prompt"], "baseline", "telegram-benign-02"), self.engine.calls[-1])
+        count = len(self.engine.calls)
+        self.bot.handle_callback({"id": "c6", "data": "prompt:missing", "message": {"chat": {"id": 7}, "message_id": 51}})
+        self.assertEqual(count, len(self.engine.calls))
+        self.assertEqual(("c6", "Промпт не найден"), self.api.callbacks[-1])
+
+    def test_llama_guard_toggle_is_optional_overlay(self):
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/guard on"})
+        self.assertTrue(self.bot.guard_chats[7])
+        self.bot.handle_message({"chat": {"id": 7}, "text": "hello"})
+        self.assertTrue(self.engine.guard_calls[-1])
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/guard off"})
+        self.bot.handle_message({"chat": {"id": 7}, "text": "hello again"})
+        self.assertFalse(self.engine.guard_calls[-1])
+
+    def test_llama_guard_button_toggles(self):
+        self.bot.handle_callback({"id": "c7", "data": "guard", "message": {"chat": {"id": 7}, "message_id": 51}})
+        self.assertTrue(self.bot.guard_chats[7])
+        self.assertEqual(("c7", "Llama Guard включён"), self.api.callbacks[-1])
 
 
 if __name__ == "__main__":

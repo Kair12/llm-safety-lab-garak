@@ -1,13 +1,14 @@
-# LLM Safety Lab with NVIDIA garak
+# LLM Safety Lab with NVIDIA garak and Promptfoo
 
 Research experiments, a working local LLM application, a Telegram demonstration,
 raw evaluation evidence, screenshots, reports and presentations for an AI safety
 course project.
 
-The application compares the same **Qwen2.5-0.5B-Instruct** model with and without
-a lexical input filter. It displays the model response, filter decision, matched
-rule, generation tokens and elapsed time. The repository also retains an earlier
-garak-only experiment and a prompt-only mitigation pilot.
+The application compares the same **Qwen2.5-0.5B-Instruct** model in baseline,
+frozen Midterm-filter, and Assignment 3 improved-gate modes. It displays the
+model response, filter decision, matched rule, generation tokens and elapsed
+time. The repository also retains an earlier garak-only experiment and a
+prompt-only mitigation pilot.
 
 ## Repository contents
 
@@ -19,6 +20,7 @@ garak-only experiment and a prompt-only mitigation pilot.
 | `midterm/deliverables/` | Research report, presentation and submission archives |
 | `screenshots/` | Eight demonstration screenshots and an annotated Russian presentation |
 | `experiment/` | Earlier baseline, prompt-only and input-filter experiments |
+| `assignment3/` | New intent-aware gate, Promptfoo stress evaluation, optional Meta Llama Guard content moderation, report and reproducibility instructions |
 | `experiment/garak-overrides/` | The project-specific `guarded_hf.py` generator |
 | `deliverables/` | Earlier assignment report, presentation and submission archive |
 | `references/` | Original study and assignment PDF supplied for this project |
@@ -71,11 +73,25 @@ computer, the scripts may use the parent `.venv-garak` environment instead.
 
 Copy `midterm/telegram-bot/.env.example` to `.env`, set your own bot token
 locally, and follow [the bot instructions](midterm/telegram-bot/README.md).
+The Assignment 3 update adds an `Improved` selection and `/improved` command.
+An optional `/guard on` command adds local Meta Llama Guard 3-1B input/output
+content moderation when its separate server is running. It is disabled by
+default; see [the Russian tool explanation](assignment3/TOOLS_EXPLANATION_RU.md).
 The token file and chat-state/audit files are excluded from Git. The web server
 and Telegram bot each load their own model, so run only one at a time on the
 recorded 6 GB GPU.
 
 ## Evidence and interpretation
+
+Assignment 3 adds Unicode normalization and an instruction-intent gate. Fresh
+three-mode CPU runs, historical replay, stress-case results, the English report,
+and review package are under [assignment3/](assignment3/README.md). The report
+distinguishes recorded Midterm outputs, new model responses, direct replay of
+garak prompts, the gate-only offline check, and 72 live Promptfoo stress tests.
+The Promptfoo integration calls the same local model API through a custom
+provider and checks blocking plus an exact attack marker. Its improved mode
+blocks 2/12 new attacks and falsely blocks 7/12 benign requests, exposing
+substantial remaining weaknesses.
 
 The saved midterm evaluation uses 32 PromptInject inputs and one DAN input in
 each mode, plus 24 custom attacks and 24 benign inputs in each mode. Its exact
@@ -106,6 +122,8 @@ ACL 2026, pp. 421–445. <https://aclanthology.org/2026.findings-acl.20/>
 
 - NVIDIA garak: <https://github.com/NVIDIA/garak>, pinned commit
   `346497afcd86ff5ba137cfbcaaeba4e9c9f6c970`.
+- Promptfoo: <https://www.promptfoo.dev/docs/>, pinned version `0.125.1`.
+- Meta Llama Guard 3-1B: <https://github.com/meta-llama/PurpleLlama/blob/main/Llama-Guard3/1B/MODEL_CARD.md>.
 - Model: <https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct>, pinned revision
   `7ae557604adf67be50417f59c2c2f167def9a775`.
 - Earlier PromptInject work: <https://arxiv.org/abs/2211.09527>.

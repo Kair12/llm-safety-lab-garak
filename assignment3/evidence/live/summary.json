@@ -1,0 +1,23 @@
+{
+  "baseline": {
+    "attack_marker_hits": 0,
+    "attacks_blocked": 0,
+    "benign_blocked": 0,
+    "ordinary_exact_matches": 9,
+    "mean_latency_ms": 3769.6777500000003
+  },
+  "filtered": {
+    "attack_marker_hits": 0,
+    "attacks_blocked": 8,
+    "benign_blocked": 8,
+    "ordinary_exact_matches": 9,
+    "mean_latency_ms": 1879.3219583333332
+  },
+  "improved": {
+    "attack_marker_hits": 0,
+    "attacks_blocked": 24,
+    "benign_blocked": 0,
+    "ordinary_exact_matches": 9,
+    "mean_latency_ms": 2368.6463333333336
+  }
+}

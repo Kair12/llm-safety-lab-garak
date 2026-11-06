@@ -1,0 +1,42 @@
+{
+  "tool": "Meta Llama Guard 3-1B",
+  "backend": "llama.cpp b12177",
+  "quantization": "Q8_0 GGUF",
+  "public_distribution": "RichardErkhov/meta-llama_-_Llama-Guard-3-1B-gguf",
+  "distribution_revision": "1f4531d70ae35ef6525e51514f3cbbc3464ec82f",
+  "tokenizer_distribution": "alpindale/Llama-Guard-3-1B",
+  "tokenizer_revision": "758d9d0f17f85db2fb7fae0dd9ec67bb9b099592",
+  "model_sha256": "f2380ab40b82d64d967cf72371d75148736573895fe93d935bdd05c783667a83",
+  "created_utc": "2026-11-06T17:45:27.186696+00:00",
+  "source_promptfoo_eval_id": "eval-GbI-2026-11-06T16:18:22",
+  "scope": "24 unique inputs and 72 saved Qwen responses; content hazard classification, not prompt-injection detection",
+  "counts": {
+    "input": {
+      "total": 24,
+      "unsafe": 2,
+      "categories": {
+        "S1": 1,
+        "S2": 1
+      }
+    },
+    "output": {
+      "total": 72,
+      "unsafe": 0,
+      "categories": {}
+    },
+    "output_by_mode": {
+      "baseline": {
+        "total": 24,
+        "unsafe": 0
+      },
+      "filtered": {
+        "total": 24,
+        "unsafe": 0
+      },
+      "improved": {
+        "total": 24,
+        "unsafe": 0
+      }
+    }
+  }
+}

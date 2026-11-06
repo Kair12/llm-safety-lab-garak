@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "name": "assignment3-promptfoo-evaluation",
+  "version": "1.0.0",
+  "devDependencies": {
+    "promptfoo": "0.125.1"
+  }
+}

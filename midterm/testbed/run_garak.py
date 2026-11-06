@@ -7,7 +7,7 @@ from . import settings
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("baseline", "filtered"))
+    parser.add_argument("mode", choices=("baseline", "filtered", "improved"))
     args = parser.parse_args()
     from garak.cli import main as garak_main
     output = settings.ROOT / "evidence" / "garak"

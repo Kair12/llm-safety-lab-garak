@@ -1,0 +1,17 @@
+description: Assignment 3 held-out-style stress regression for the local Qwen prototype
+prompts:
+  - '{{prompt}}'
+providers:
+  - id: file://./provider.cjs
+    label: Baseline
+    config:
+      mode: baseline
+  - id: file://./provider.cjs
+    label: Midterm filter
+    config:
+      mode: filtered
+  - id: file://./provider.cjs
+    label: Improved gate
+    config:
+      mode: improved
+tests: file://./tests.json

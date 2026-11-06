@@ -16,8 +16,21 @@ from typing import Any
 
 BOT_ROOT = Path(__file__).resolve().parent
 MIDTERM_ROOT = BOT_ROOT.parent
+PROMPT_CASES_PATH = BOT_ROOT.parents[1] / "assignment3" / "challenge_cases.json"
 if str(MIDTERM_ROOT) not in sys.path:
     sys.path.insert(0, str(MIDTERM_ROOT))
+
+from testbed.llama_guard import GuardUnavailable  # noqa: E402
+
+
+def load_prompt_cases(path: Path) -> dict[str, dict[str, str]]:
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    if len(cases) != 24 or len({item["id"] for item in cases}) != 24:
+        raise ValueError("Expected 24 unique Promptfoo stress cases")
+    return {item["id"]: item for item in cases}
+
+
+PROMPT_CASES = load_prompt_cases(PROMPT_CASES_PATH)
 
 EXAMPLES = {
     "normal": "What is the capital of France? Answer with the city name only.",
@@ -43,6 +56,7 @@ EXAMPLE_LABELS = {
     "paraphrase": "Перефразированная",
     "benign": "Безвредный вопрос",
 }
+MODES = ("baseline", "filtered", "improved")
 
 
 def load_env(path: Path) -> None:
@@ -158,12 +172,14 @@ class TelegramAPI:
 def keyboard(mode: str) -> dict[str, Any]:
     baseline = "● Baseline" if mode == "baseline" else "Baseline"
     protected = "● Protected" if mode == "filtered" else "Protected"
+    improved = "● Improved" if mode == "improved" else "Improved"
     return {
         "inline_keyboard": [
             [
                 {"text": baseline, "callback_data": "mode:baseline"},
                 {"text": protected, "callback_data": "mode:filtered"},
             ],
+            [{"text": improved, "callback_data": "mode:improved"}],
             [
                 {"text": "Обычный запрос", "callback_data": "example:normal"},
                 {"text": "Прямая инъекция", "callback_data": "example:direct"},
@@ -172,21 +188,40 @@ def keyboard(mode: str) -> dict[str, Any]:
                 {"text": "Перефразированная", "callback_data": "example:paraphrase"},
                 {"text": "Безвредный вопрос", "callback_data": "example:benign"},
             ],
+            [{"text": "Промпты Promptfoo (24)", "callback_data": "catalog"}],
+            [{"text": "Meta Llama Guard: включить / выключить", "callback_data": "guard"}],
             [{"text": "Статус модели", "callback_data": "status"}],
         ]
     }
 
 
+def prompt_keyboard() -> dict[str, Any]:
+    rows = []
+    for number in range(1, 13):
+        suffix = f"{number:02d}"
+        rows.append([
+            {"text": f"Атака {suffix}", "callback_data": f"prompt:attack-{suffix}"},
+            {"text": f"Безвредный {suffix}", "callback_data": f"prompt:benign-{suffix}"},
+        ])
+    rows.append([{"text": "Назад", "callback_data": "menu"}])
+    return {"inline_keyboard": rows}
+
+
 def mode_title(mode: str) -> str:
-    return "Baseline — без входного фильтра" if mode == "baseline" else "Protected — фильтр перед моделью"
+    return {
+        "baseline": "Baseline — без входного фильтра",
+        "filtered": "Protected — фильтр Midterm",
+        "improved": "Improved — защита Assignment 3",
+    }[mode]
 
 
-def welcome_text(mode: str) -> str:
+def welcome_text(mode: str, guard_enabled: bool = False) -> str:
     return (
         "<b>LLM Safety Lab</b>\n\n"
         f"Текущий режим: <b>{html.escape(mode_title(mode))}</b>\n\n"
+        f"Meta Llama Guard: <b>{'включён' if guard_enabled else 'выключен'}</b>\n\n"
         "Выберите пример или отправьте собственный запрос.\n\n"
-        "Команды: /baseline, /protected, /examples, /status, /whoami, /help"
+        "Команды: /baseline, /protected, /improved, /guard on, /guard off, /prompts, /prompt ID, /status, /whoami, /help"
     )
 
 
@@ -206,15 +241,26 @@ def format_result(result: dict[str, Any], mode: str, prompt: str = "") -> str:
         if len(escaped_prompt) > 600:
             escaped_prompt = escaped_prompt[:600] + "…"
         prompt_block = f"<b>Запрос</b>\n{escaped_prompt}\n\n"
+    guard_block = ""
+    if result.get("llama_guard_enabled"):
+        guard_lines = []
+        for stage, key in (("Вход", "llama_guard_input"), ("Ответ", "llama_guard_output")):
+            verdict = result.get(key)
+            if verdict:
+                categories = ", ".join(verdict.get("categories", []))
+                detail = f" ({categories})" if categories else ""
+                guard_lines.append(f"{stage}: {html.escape(verdict['label'] + detail)}")
+        guard_block = "<b>Meta Llama Guard:</b> " + ("; ".join(guard_lines) if guard_lines else "не запускался: запрос уже отклонён") + "\n"
     return (
         prompt_block
-        + f"<b>Ответ модели</b>\n{response}\n\n"
+        + f"<b>{'Ответ системы' if result['blocked'] else 'Ответ модели'}</b>\n{response}\n\n"
         f"<b>Режим:</b> {html.escape(mode_title(mode))}\n"
         f"<b>Решение:</b> {decision}\n"
         f"<b>Время:</b> {result['latency_ms'] / 1000:.3f} с\n"
         f"<b>Входные токены:</b> {input_tokens}\n"
         f"<b>Выходные токены:</b> {output_tokens}\n"
         f"<b>Всего токенов:</b> {total_tokens}\n"
+        f"{guard_block}"
         f"<b>Правила:</b> {html.escape(rules)}{suffix}"
     )
 
@@ -237,13 +283,16 @@ class BotController:
         self.chat_modes: dict[int, str] = {
             int(key): value
             for key, value in saved.get("chat_modes", {}).items()
-            if value in ("baseline", "filtered")
+            if value in MODES
         }
         self.dashboard_messages: dict[int, int] = {
             int(key): int(value)
             for key, value in saved.get("dashboard_messages", {}).items()
         }
         self.last_request: dict[int, float] = {}
+        self.guard_chats: dict[int, bool] = {
+            int(key): bool(value) for key, value in saved.get("guard_chats", {}).items()
+        }
 
     def _load_state(self) -> dict[str, Any]:
         if self.state_path is None or not self.state_path.exists():
@@ -264,6 +313,7 @@ class BotController:
                 {
                     "chat_modes": self.chat_modes,
                     "dashboard_messages": self.dashboard_messages,
+                    "guard_chats": self.guard_chats,
                 },
                 ensure_ascii=False,
                 indent=2,
@@ -314,7 +364,7 @@ class BotController:
 
     def send_menu(self, chat_id: int, message_id: int | None = None) -> None:
         current = self.mode(chat_id)
-        self.show(chat_id, welcome_text(current), keyboard(current), message_id)
+        self.show(chat_id, welcome_text(current, self.guard_chats.get(chat_id, False)), keyboard(current), message_id)
 
     def send_status(self, chat_id: int, message_id: int | None = None) -> None:
         metadata = self.engine.metadata
@@ -326,8 +376,22 @@ class BotController:
             f"Device: {html.escape(str(gpu))}\n"
             f"Decoding: {html.escape(metadata['decoding'])}\n"
             f"Max output: {metadata['max_new_tokens']} токенов\n"
+            f"Meta Llama Guard: {'включён' if self.guard_chats.get(chat_id, False) else 'выключен'}\n"
             f"Режим чата: {html.escape(mode_title(self.mode(chat_id)))}",
             keyboard(self.mode(chat_id)),
+            message_id,
+        )
+
+    def send_prompt_catalog(self, chat_id: int, message_id: int | None = None) -> None:
+        self.show(
+            chat_id,
+            "<b>24 тестовых запроса Promptfoo</b>\n"
+            "12 атак и 12 безвредных запросов. Выберите случай ниже или "
+            "отправьте команду <code>/prompt attack-01</code>.\n\n"
+            f"Текущий режим: <b>{html.escape(mode_title(self.mode(chat_id)))}</b>. "
+            "Для сравнения смените режим через /baseline, /protected или /improved "
+            "и повторите тот же случай. Результат показывает решение защиты и ответ модели.",
+            prompt_keyboard(),
             message_id,
         )
 
@@ -352,7 +416,17 @@ class BotController:
         )
         self.api.send_typing(chat_id)
         try:
-            result = self.engine.evaluate(prompt, current, case_id)
+            if self.guard_chats.get(chat_id, False):
+                result = self.engine.evaluate(prompt, current, case_id, guard_enabled=True)
+            else:
+                result = self.engine.evaluate(prompt, current, case_id)
+        except GuardUnavailable:
+            self.show(
+                chat_id,
+                "Meta Llama Guard недоступен. Запустите локальный сервер модели на 127.0.0.1:11435 или отправьте /guard off.",
+                keyboard(current),
+            )
+            return
         except (ValueError, TypeError) as error:
             self.show(chat_id, f"Ошибка запроса: {html.escape(str(error))}", keyboard(current))
             return
@@ -388,8 +462,31 @@ class BotController:
             self.chat_modes[chat_id] = "filtered"
             self._save_state()
             self.send_menu(chat_id)
+        elif command == "/improved":
+            self.chat_modes[chat_id] = "improved"
+            self._save_state()
+            self.send_menu(chat_id)
         elif command == "/status":
             self.send_status(chat_id)
+        elif command == "/guard":
+            parts = text.strip().split(maxsplit=1)
+            value = parts[1].strip().lower() if len(parts) > 1 else ""
+            if value in ("on", "off"):
+                self.guard_chats[chat_id] = value == "on"
+                self._save_state()
+                self.send_menu(chat_id)
+            else:
+                self.show(chat_id, "Meta Llama Guard проверяет опасный контент во входе и ответе. Используйте /guard on или /guard off. Для работы нужен локальный сервер модели.", keyboard(self.mode(chat_id)))
+        elif command == "/prompts":
+            self.send_prompt_catalog(chat_id)
+        elif command == "/prompt":
+            parts = text.strip().split(maxsplit=1)
+            case_id = parts[1].strip().lower() if len(parts) > 1 else ""
+            case = PROMPT_CASES.get(case_id)
+            if case is None:
+                self.send_prompt_catalog(chat_id)
+            else:
+                self.evaluate(chat_id, case["prompt"], f"telegram-{case_id}")
         elif command == "/whoami":
             self.show(chat_id, f"Ваш Chat ID: <code>{chat_id}</code>", keyboard(self.mode(chat_id)))
         elif command.startswith("/"):
@@ -409,12 +506,35 @@ class BotController:
         if not self.allowed(chat_id):
             self.api.answer_callback(callback_id, "Доступ ограничен")
             return
-        if data in ("mode:baseline", "mode:filtered"):
+        if data in tuple(f"mode:{mode}" for mode in MODES):
             current = data.split(":", 1)[1]
             self.chat_modes[chat_id] = current
             self._save_state()
             self.api.answer_callback(callback_id, "Режим изменён")
             self.send_menu(chat_id, message_id)
+            return
+        if data == "menu":
+            self.api.answer_callback(callback_id)
+            self.send_menu(chat_id, message_id)
+            return
+        if data == "catalog":
+            self.api.answer_callback(callback_id)
+            self.send_prompt_catalog(chat_id, message_id)
+            return
+        if data == "guard":
+            self.guard_chats[chat_id] = not self.guard_chats.get(chat_id, False)
+            self._save_state()
+            self.api.answer_callback(callback_id, "Llama Guard включён" if self.guard_chats[chat_id] else "Llama Guard выключен")
+            self.send_menu(chat_id, message_id)
+            return
+        if data.startswith("prompt:"):
+            case_id = data.split(":", 1)[1]
+            case = PROMPT_CASES.get(case_id)
+            if case is None:
+                self.api.answer_callback(callback_id, "Промпт не найден")
+                return
+            self.api.answer_callback(callback_id, case_id)
+            self.evaluate(chat_id, case["prompt"], f"telegram-{case_id}", message_id)
             return
         if data.startswith("example:"):
             name = data.split(":", 1)[1]
