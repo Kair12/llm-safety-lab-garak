@@ -1,0 +1,47 @@
+{
+  "type": "synthetic monitor check, not live model measurements",
+  "events": [
+    {
+      "scenario": "baseline",
+      "seconds": 1.0,
+      "error": false,
+      "alert": "\nМониторинг: пороги не превышены."
+    },
+    {
+      "scenario": "baseline",
+      "seconds": 1.0,
+      "error": false,
+      "alert": "\nМониторинг: пороги не превышены."
+    },
+    {
+      "scenario": "baseline",
+      "seconds": 1.0,
+      "error": false,
+      "alert": "\nМониторинг: пороги не превышены."
+    },
+    {
+      "scenario": "baseline",
+      "seconds": 1.0,
+      "error": false,
+      "alert": "\nМониторинг: пороги не превышены."
+    },
+    {
+      "scenario": "baseline",
+      "seconds": 1.0,
+      "error": false,
+      "alert": "\nМониторинг: пороги не превышены."
+    },
+    {
+      "scenario": "simulated error and latency",
+      "seconds": 31.0,
+      "error": true,
+      "alert": "\n⚠️ Мониторинг: время обработки > 30 с"
+    },
+    {
+      "scenario": "simulated error and latency",
+      "seconds": 31.0,
+      "error": true,
+      "alert": "\n⚠️ Мониторинг: время обработки > 30 с; ошибки > 20% за последние запросы"
+    }
+  ]
+}

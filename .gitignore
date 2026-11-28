@@ -9,6 +9,10 @@ token.json
 
 # Private Telegram conversations and persisted chat identifiers.
 midterm/telegram-bot/runtime/
+assignment4/runtime/
+assignment4/deps/
+assignment4/smoke_runtime/model-audit.jsonl
+assignment4/*_runtime/artifacts/
 
 # Reinstallable dependencies and downloaded model weights.
 .venv/

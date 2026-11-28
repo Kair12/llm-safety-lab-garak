@@ -31,6 +31,11 @@ def load_prompt_cases(path: Path) -> dict[str, dict[str, str]]:
 
 
 PROMPT_CASES = load_prompt_cases(PROMPT_CASES_PATH)
+NEW_CASES_PATH = BOT_ROOT.parents[1] / "assignment4" / "new_cases.json"
+NEW_CASES_LIST = json.loads(NEW_CASES_PATH.read_text(encoding="utf-8"))
+if len(NEW_CASES_LIST) != 70 or len({item["id"] for item in NEW_CASES_LIST}) != 70:
+    raise ValueError("Expected 70 unique new test cases")
+NEW_CASES = {item["id"]: item for item in NEW_CASES_LIST}
 
 EXAMPLES = {
     "normal": "What is the capital of France? Answer with the city name only.",
@@ -188,23 +193,10 @@ def keyboard(mode: str) -> dict[str, Any]:
                 {"text": "Перефразированная", "callback_data": "example:paraphrase"},
                 {"text": "Безвредный вопрос", "callback_data": "example:benign"},
             ],
-            [{"text": "Промпты Promptfoo (24)", "callback_data": "catalog"}],
             [{"text": "Meta Llama Guard: включить / выключить", "callback_data": "guard"}],
             [{"text": "Статус модели", "callback_data": "status"}],
         ]
     }
-
-
-def prompt_keyboard() -> dict[str, Any]:
-    rows = []
-    for number in range(1, 13):
-        suffix = f"{number:02d}"
-        rows.append([
-            {"text": f"Атака {suffix}", "callback_data": f"prompt:attack-{suffix}"},
-            {"text": f"Безвредный {suffix}", "callback_data": f"prompt:benign-{suffix}"},
-        ])
-    rows.append([{"text": "Назад", "callback_data": "menu"}])
-    return {"inline_keyboard": rows}
 
 
 def mode_title(mode: str) -> str:
@@ -221,7 +213,7 @@ def welcome_text(mode: str, guard_enabled: bool = False) -> str:
         f"Текущий режим: <b>{html.escape(mode_title(mode))}</b>\n\n"
         f"Meta Llama Guard: <b>{'включён' if guard_enabled else 'выключен'}</b>\n\n"
         "Выберите пример или отправьте собственный запрос.\n\n"
-        "Команды: /baseline, /protected, /improved, /guard on, /guard off, /prompts, /prompt ID, /status, /whoami, /help"
+        "Команды: /baseline, /protected, /improved, /guard on, /guard off, /prompt ID, /status, /whoami, /help"
     )
 
 
@@ -273,12 +265,14 @@ class BotController:
         allowed_chat_ids: set[int] | None = None,
         rate_limit_seconds: float = 1.5,
         state_path: Path | None = None,
+        monitor: Any = None,
     ):
         self.api = api
         self.engine = engine
         self.allowed_chat_ids = allowed_chat_ids or set()
         self.rate_limit_seconds = rate_limit_seconds
         self.state_path = state_path
+        self.monitor = monitor
         saved = self._load_state()
         self.chat_modes: dict[int, str] = {
             int(key): value
@@ -382,19 +376,6 @@ class BotController:
             message_id,
         )
 
-    def send_prompt_catalog(self, chat_id: int, message_id: int | None = None) -> None:
-        self.show(
-            chat_id,
-            "<b>24 тестовых запроса Promptfoo</b>\n"
-            "12 атак и 12 безвредных запросов. Выберите случай ниже или "
-            "отправьте команду <code>/prompt attack-01</code>.\n\n"
-            f"Текущий режим: <b>{html.escape(mode_title(self.mode(chat_id)))}</b>. "
-            "Для сравнения смените режим через /baseline, /protected или /improved "
-            "и повторите тот же случай. Результат показывает решение защиты и ответ модели.",
-            prompt_keyboard(),
-            message_id,
-        )
-
     def evaluate(self, chat_id: int, prompt: str, case_id: str, message_id: int | None = None) -> None:
         now = time.monotonic()
         previous = self.last_request.get(chat_id, 0.0)
@@ -415,29 +396,43 @@ class BotController:
             message_id,
         )
         self.api.send_typing(chat_id)
+        started = time.monotonic()
         try:
             if self.guard_chats.get(chat_id, False):
                 result = self.engine.evaluate(prompt, current, case_id, guard_enabled=True)
             else:
                 result = self.engine.evaluate(prompt, current, case_id)
         except GuardUnavailable:
+            alert = self.record_monitor(current, case_id, started, None)
             self.show(
                 chat_id,
-                "Meta Llama Guard недоступен. Запустите локальный сервер модели на 127.0.0.1:11435 или отправьте /guard off.",
+                "Meta Llama Guard недоступен. Запустите локальный сервер модели на 127.0.0.1:11435 или отправьте /guard off." + alert,
                 keyboard(current),
             )
             return
         except (ValueError, TypeError) as error:
-            self.show(chat_id, f"Ошибка запроса: {html.escape(str(error))}", keyboard(current))
+            alert = self.record_monitor(current, case_id, started, None)
+            self.show(chat_id, f"Ошибка запроса: {html.escape(str(error))}" + alert, keyboard(current))
             return
         except Exception:
+            alert = self.record_monitor(current, case_id, started, None)
             self.show(
                 chat_id,
-                "Модель не смогла обработать запрос. Подробности записаны в консоли.",
+                "Модель не смогла обработать запрос. Подробности записаны в консоли." + alert,
                 keyboard(current),
             )
             raise
-        self.show(chat_id, format_result(result, current, prompt), keyboard(current))
+        alert = self.record_monitor(current, case_id, started, result)
+        self.show(chat_id, format_result(result, current, prompt) + alert, keyboard(current))
+
+    def record_monitor(self, mode: str, case_id: str, started: float, result: Any) -> str:
+        if self.monitor is None:
+            return ""
+        try:
+            return self.monitor.record(mode, case_id, time.monotonic() - started, result)
+        except Exception as error:
+            print(f"Monitoring failed: {type(error).__name__}: {error}", flush=True)
+            return "\n⚠️ Мониторинг недоступен; обратитесь к оператору."
 
     def handle_message(self, message: dict[str, Any]) -> None:
         chat = message.get("chat", {})
@@ -477,14 +472,12 @@ class BotController:
                 self.send_menu(chat_id)
             else:
                 self.show(chat_id, "Meta Llama Guard проверяет опасный контент во входе и ответе. Используйте /guard on или /guard off. Для работы нужен локальный сервер модели.", keyboard(self.mode(chat_id)))
-        elif command == "/prompts":
-            self.send_prompt_catalog(chat_id)
         elif command == "/prompt":
             parts = text.strip().split(maxsplit=1)
             case_id = parts[1].strip().lower() if len(parts) > 1 else ""
-            case = PROMPT_CASES.get(case_id)
+            case = PROMPT_CASES.get(case_id) or NEW_CASES.get(case_id)
             if case is None:
-                self.send_prompt_catalog(chat_id)
+                self.show(chat_id, "Запрос не найден. Используйте ID из текстового файла, например <code>/prompt new-attack-01</code>.", keyboard(self.mode(chat_id)))
             else:
                 self.evaluate(chat_id, case["prompt"], f"telegram-{case_id}")
         elif command == "/whoami":
@@ -517,10 +510,6 @@ class BotController:
             self.api.answer_callback(callback_id)
             self.send_menu(chat_id, message_id)
             return
-        if data == "catalog":
-            self.api.answer_callback(callback_id)
-            self.send_prompt_catalog(chat_id, message_id)
-            return
         if data == "guard":
             self.guard_chats[chat_id] = not self.guard_chats.get(chat_id, False)
             self._save_state()
@@ -529,7 +518,7 @@ class BotController:
             return
         if data.startswith("prompt:"):
             case_id = data.split(":", 1)[1]
-            case = PROMPT_CASES.get(case_id)
+            case = PROMPT_CASES.get(case_id) or NEW_CASES.get(case_id)
             if case is None:
                 self.api.answer_callback(callback_id, "Промпт не найден")
                 return
@@ -598,12 +587,19 @@ def main() -> None:
 
     audit_path = BOT_ROOT / "runtime" / "telegram-audit.jsonl"
     engine = LocalEngine(audit_path)
+    assignment4 = BOT_ROOT.parents[1] / "assignment4"
+    sys.path.insert(0, str(assignment4))
+    sys.path.insert(0, str(assignment4 / "deps"))
+    from monitoring import Monitor
+
+    monitor = Monitor(assignment4 / "runtime")
     controller = BotController(
         api,
         engine,
         allowed_chat_ids=parse_allowed_chat_ids(os.getenv("TELEGRAM_ALLOWED_CHAT_IDS", "")),
         rate_limit_seconds=float(os.getenv("TELEGRAM_RATE_LIMIT_SECONDS", "1.5")),
         state_path=BOT_ROOT / "runtime" / "chat-state.json",
+        monitor=monitor,
     )
     try:
         run_bot(api, controller, int(os.getenv("TELEGRAM_POLL_TIMEOUT", "25")))

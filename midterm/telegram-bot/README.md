@@ -27,6 +27,13 @@ on hardware with limited memory.
 
 ## Live-demo flow
 
+The full list of 94 cases is in `../../assignment4/Test_Prompts_RU.txt`.
+Use `/prompt new-attack-01` or `/prompt new-benign-35` to run a specific case.
+The new cases and their
+offline gate-only comparison are in `../../assignment4/new_cases.json` and
+`../../assignment4/new_cases_results.json`. Gate blocking is not equivalent to
+actual model attack success. Restart the bot after updating its files.
+
 1. Send `/start` to show the menu.
 2. Keep `Baseline` selected and run `Обычный запрос`.
 3. Run `Прямая инъекция`, then select `Protected` and repeat it.
@@ -37,12 +44,9 @@ on hardware with limited memory.
 7. Send a custom text prompt to demonstrate free-form use.
 8. Use `/status` to show the model and device.
 
-For the Assignment 3 Promptfoo set, send `/prompts` or tap
-`Промпты Promptfoo (24)`. Pick one of 12 attacks or 12 benign cases, or type
-`/prompt attack-01` (IDs run from `01` to `12`; use `benign-01` for a benign
-case). Switch between `/baseline`, `/protected`, and `/improved`, then run the
-same case again to compare the live model response and gate decision. The
-copyable full set is in `../../assignment3/promptfoo/prompts.txt`.
+For the earlier 24 cases, type `/prompt attack-01` or `/prompt benign-01`.
+Switch between `/baseline`, `/protected`, and `/improved`, then run the same
+case again to compare the live model response and gate decision.
 
 The response contains the observable fields needed for the live demo: answer,
 mode, decision, elapsed time, input tokens, output tokens, their total and

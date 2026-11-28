@@ -21,6 +21,7 @@ prompt-only mitigation pilot.
 | `screenshots/` | Eight demonstration screenshots and an annotated Russian presentation |
 | `experiment/` | Earlier baseline, prompt-only and input-filter experiments |
 | `assignment3/` | New intent-aware gate, Promptfoo stress evaluation, optional Meta Llama Guard content moderation, report and reproducibility instructions |
+| `assignment4/` | MLflow monitoring, a 70-case filter evaluation, evidence, report, presentation and Telegram integration |
 | `experiment/garak-overrides/` | The project-specific `guarded_hf.py` generator |
 | `deliverables/` | Earlier assignment report, presentation and submission archive |
 | `references/` | Original study and assignment PDF supplied for this project |

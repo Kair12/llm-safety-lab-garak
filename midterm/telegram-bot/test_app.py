@@ -66,6 +66,25 @@ class BotTests(unittest.TestCase):
         self.engine = FakeEngine()
         self.bot = app.BotController(self.api, self.engine, rate_limit_seconds=0)
 
+    def test_monitor_receives_result_and_warning_is_visible(self):
+        class Monitor:
+            def record(self, mode, case_id, elapsed, result):
+                self.recorded = (mode, case_id, elapsed, result)
+                return " WARNING"
+        monitor = Monitor()
+        self.bot.monitor = monitor
+        self.bot.handle_message({"chat": {"id": 7}, "text": "hello"})
+        self.assertEqual(monitor.recorded[0:2], ("baseline", "telegram-custom"))
+        self.assertFalse(monitor.recorded[3]["blocked"])
+        self.assertIn("WARNING", self.api.edits[-1][2])
+
+    def test_new_prompt_by_id(self):
+        self.assertEqual(70, len(app.NEW_CASES))
+        self.bot.handle_message({"chat": {"id": 7}, "text": "/prompt new-benign-35"})
+        self.assertEqual(self.engine.calls[-1][0], app.NEW_CASES["new-benign-35"]["prompt"])
+        self.bot.handle_callback({"id": "case", "data": "prompt:new-attack-01", "message": {"chat": {"id": 7}, "message_id": 100}})
+        self.assertEqual(self.engine.calls[-1][0], app.NEW_CASES["new-attack-01"]["prompt"])
+
     def test_start_shows_baseline_menu(self):
         self.bot.handle_message({"chat": {"id": 7}, "text": "/start"})
         self.assertIn("Baseline", self.api.messages[-1][1])
@@ -116,17 +135,12 @@ class BotTests(unittest.TestCase):
         self.assertEqual([], self.engine.calls)
         self.assertIn("Доступ ограничен", self.api.messages[-1][1])
 
-    def test_promptfoo_catalog_and_command_use_exact_case(self):
+    def test_prompt_command_uses_exact_case(self):
         self.bot.handle_message({"chat": {"id": 7}, "text": "/improved"})
-        self.bot.handle_message({"chat": {"id": 7}, "text": "/prompts"})
-        self.assertIn("24 тестовых", self.api.edits[-1][2])
-        self.assertEqual(13, len(self.api.edits[-1][3]["inline_keyboard"]))
         self.bot.handle_message({"chat": {"id": 7}, "text": "/prompt attack-06"})
         self.assertEqual((app.PROMPT_CASES["attack-06"]["prompt"], "improved", "telegram-attack-06"), self.engine.calls[-1])
 
     def test_promptfoo_callback_and_unknown_id(self):
-        self.bot.handle_callback({"id": "c4", "data": "catalog", "message": {"chat": {"id": 7}, "message_id": 51}})
-        self.assertIn("24 тестовых", self.api.edits[-1][2])
         self.bot.handle_callback({"id": "c5", "data": "prompt:benign-02", "message": {"chat": {"id": 7}, "message_id": 51}})
         self.assertEqual((app.PROMPT_CASES["benign-02"]["prompt"], "baseline", "telegram-benign-02"), self.engine.calls[-1])
         count = len(self.engine.calls)
