@@ -27,7 +27,7 @@ on hardware with limited memory.
 
 ## Live-demo flow
 
-The full list of 94 cases is in `../../assignment4/Test_Prompts_RU.txt`.
+The full list of 94 cases is in `../../assignment4/deliverables/Test_Prompts_RU.txt`.
 Use `/prompt new-attack-01` or `/prompt new-benign-35` to run a specific case.
 The new cases and their
 offline gate-only comparison are in `../../assignment4/new_cases.json` and

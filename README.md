@@ -31,6 +31,9 @@ prompt-only mitigation pilot.
 | `garak-src/` | Official NVIDIA garak source, pinned as a Git submodule |
 | `tools/` | Upstream setup and publication-audit helpers |
 
+The Assignment 4 report and prompt list are in `assignment4/deliverables/`;
+the presentation is in `assignment4/slides_output/`.
+
 ## Clone with the pinned garak source
 
 ```powershell
